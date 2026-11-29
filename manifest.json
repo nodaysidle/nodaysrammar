@@ -2,9 +2,13 @@
   "manifest_version": 3,
   "name": "NODAYSIDLE nodaysrammar - On-Device Multilingual Grammar Checker",
   "version": "1.0.1",
+  "minimum_chrome_version": "123",
   "description": "Real-time, private, on-device multilingual grammar and spell checker for English, Italian, and Slovenian.",
   "permissions": [
     "storage"
+  ],
+  "host_permissions": [
+    "https://api.deepseek.com/*"
   ],
   "background": {
     "service_worker": "background/service-worker.js",
@@ -16,6 +20,9 @@
         "<all_urls>"
       ],
       "js": [
+        "shared/domain-matcher.js",
+        "content/field-detector.js",
+        "content/overlay-manager.js",
         "content/content-script.js"
       ],
       "css": [
@@ -44,5 +51,13 @@
     "32": "assets/icons/icon-32.png",
     "48": "assets/icons/icon-48.png",
     "128": "assets/icons/icon-128.png"
+  },
+  "commands": {
+    "open-suggestions": {
+      "suggested_key": {
+        "default": "Alt+Shift+G"
+      },
+      "description": "Open grammar suggestions for the focused text field"
+    }
   }
 }

@@ -10,10 +10,15 @@ export function normalizeApostrophes(word) {
   return String(word || '').replace(/[\u2019\u2018\u02BC\u0060\u00B4]/g, "'");
 }
 
+const CONTEXT_MIN = 0.05;
+const CONTEXT_MAX = 100;
+
 export class SpellCorrector {
   constructor() {
     this.dictionaries = new Map(); // lang -> Map<string, number>
     this.loadingPromises = new Map();
+    this.contexts = new Map(); // lang -> { n, u: Map<word, count>, b: Map<'w1 w2', count> }
+    this.contextPromises = new Map();
     this.misspellings = new Map(); // lang -> Map<misspelled, correction>
     this.knownGood = new Map(); // lang -> Set of known-correct forms (incl. contraction targets)
     this.alphabets = {
@@ -37,6 +42,11 @@ export class SpellCorrector {
     for (const [src, dest] of Object.entries(corrections)) {
       const from = normalizeApostrophes(src).toLowerCase();
       const to = normalizeApostrophes(dest).toLowerCase();
+      if (from === to) {
+        miss.delete(from);
+        good.add(from);
+        continue;
+      }
       miss.set(from, to);
       good.add(to);
       // Also accept whitespace-split multiword corrections' parts as good when single tokens
@@ -107,6 +117,56 @@ export class SpellCorrector {
   }
 
   /**
+   * Word-pair counts from scripts/build_context_model.py (bundled file, never fetched remotely).
+   * Optional: without it, suggestions fall back to frequency + edit distance alone.
+   */
+  async loadContext(lang) {
+    if (this.contexts.has(lang)) return true;
+    if (this.contextPromises.has(lang)) return this.contextPromises.get(lang);
+    const promise = (async () => {
+      try {
+        const res = await fetch(chrome.runtime.getURL(`models/context-${lang}.json`));
+        if (!res.ok) return false;
+        this.loadContextData(lang, await res.json());
+        return true;
+      } catch (err) {
+        console.warn(`[nodaysrammar] No context model for ${lang}:`, err.message);
+        return false;
+      } finally {
+        this.contextPromises.delete(lang);
+      }
+    })();
+    this.contextPromises.set(lang, promise);
+    return promise;
+  }
+
+  loadContextData(lang, data) {
+    this.contexts.set(lang, {
+      n: data.n || 1,
+      u: new Map(Object.entries(data.u || {})),
+      b: new Map(Object.entries(data.b || {})),
+      k: new Set(data.k || []) // valid forms missing from the dictionary; known, never suggested
+    });
+  }
+
+  /**
+   * How much more often `candidate` appears beside its neighbours than chance predicts
+   * (smoothed pointwise mutual information as a ratio). 1 = no evidence either way.
+   * Each side is clamped so a sparse corpus can't overrule the spelling evidence on its own.
+   */
+  contextFactor(lang, context, candidate) {
+    const ctx = this.contexts.get(lang);
+    if (!ctx || !context) return 1;
+    const ratio = (left, right) => {
+      if (!left || !right) return 1;
+      const expected = ((ctx.u.get(left) || 0) * (ctx.u.get(right) || 0)) / ctx.n;
+      const r = ((ctx.b.get(left + ' ' + right) || 0) + 1) / (expected + 1);
+      return Math.min(CONTEXT_MAX, Math.max(CONTEXT_MIN, r));
+    };
+    return ratio(context.prev, candidate) * ratio(candidate, context.next);
+  }
+
+  /**
    * Checks if a word is in the dictionary (or a known-correct contraction/correction target)
    * @param {string} word
    * @param {'en' | 'it' | 'sl'} lang
@@ -120,7 +180,7 @@ export class SpellCorrector {
     if (miss && miss.has(lower)) return false;
     const good = this.knownGood.get(lang);
     if (good && good.has(lower)) return true;
-    return dict.has(lower);
+    return dict.has(lower) || !!this.contexts.get(lang)?.k.has(lower);
   }
 
   /**
@@ -131,7 +191,7 @@ export class SpellCorrector {
     if (!miss) return null;
     const lower = normalizeApostrophes(word).toLowerCase();
     const dest = miss.get(lower);
-    return dest ? this.matchCasing(word, dest) : null;
+    return dest && dest !== lower ? this.matchCasing(word, dest) : null;
   }
 
   /**
@@ -140,8 +200,9 @@ export class SpellCorrector {
    */
   scoreCandidate(word, candidate, freq, editDistance) {
     const lenPenalty = Math.abs(candidate.length - word.length);
-    // Strong length penalty so high-freq short stems cannot beat a close full word
-    return (freq || 0) / ((1 + editDistance) * Math.pow(1 + lenPenalty, 3));
+    // Linear, not cubic: a cubed penalty made every missing-letter fix ("eft" → "left") lose to a
+    // same-length word ("eat"). Measured with scripts/eval_spelling.mjs.
+    return (freq || 0) / ((1 + editDistance) * (1 + lenPenalty));
   }
 
   /**
@@ -150,7 +211,10 @@ export class SpellCorrector {
    * @param {'en' | 'it' | 'sl'} lang - Language
    * @returns {string | null} Best suggestion or null
    */
-  suggest(word, lang = 'en') {
+  /**
+   * @param {{ prev?: string, next?: string } | null} [context] lowercase neighbouring words, if any
+   */
+  suggest(word, lang = 'en', context = null) {
     const dict = this.dictionaries.get(lang);
     if (!dict) return null;
 
@@ -165,19 +229,25 @@ export class SpellCorrector {
     // Skip numbers, emails, URLs, or single letters (unless common typo)
     if (lower.length <= 1 || /\d/.test(lower)) return null;
 
+    // Accented letters (č, š, è…) never belong to an English typo; don't turn foreign words into English ones.
+    if (lang === 'en' && /[^a-z']/.test(lower)) return null;
+
     const alphabet = this.alphabets[lang] || this.alphabets.en;
     const len = lower.length;
     const hasApostrophe = lower.includes("'");
 
     // 1. Generate Distance 1 edits
     const edits1 = new Set();
+    const transposes = new Set();
 
     // Deletions & Replaces & Transpositions
     for (let i = 0; i < len; i++) {
       edits1.add(lower.slice(0, i) + lower.slice(i + 1));
 
       if (i < len - 1) {
-        edits1.add(lower.slice(0, i) + lower[i + 1] + lower[i] + lower.slice(i + 2));
+        const swapped = lower.slice(0, i) + lower[i + 1] + lower[i] + lower.slice(i + 2);
+        edits1.add(swapped);
+        transposes.add(swapped);
       }
 
       for (let j = 0; j < alphabet.length; j++) {
@@ -211,7 +281,10 @@ export class SpellCorrector {
       if (!known) return;
       // Prefer dictionary frequency; knownGood-only contractions get a modest prior
       const freq = f !== undefined ? f : 1000;
-      const score = this.scoreCandidate(lower, cand, freq, distance);
+      // Swapped neighbours are the most common slip: "foru" is "four", not the far more frequent "for".
+      const score = this.scoreCandidate(lower, cand, freq, distance) *
+        (transposes.has(cand) ? 20 : 1) *
+        this.contextFactor(lang, context, cand);
       if (score > bestScore) {
         bestScore = score;
         bestWord = cand;

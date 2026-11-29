@@ -1,7 +1,8 @@
 {
   "language": "en",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "architecture": "Gather -> Linear(32, 64) -> ReLU -> Linear(64, 5)",
+  "note": "Fixed per-token label table; weights generated with seed 42 + forced labels (not trained)",
   "classes": [
     "OK",
     "SPELL",
@@ -175,7 +176,6 @@
     "wouldnt": 161
   },
   "corrections": {
-    "beautifull": "beautiful",
     "teh": "the",
     "recieved": "received",
     "seperate": "separate",

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- 16/32 px variant: thicker strokes, two-hump wave so it survives the toolbar -->
+  <rect x="0" y="0" width="128" height="128" rx="30" fill="#1d1b19"/>
+  <path d="M38 82V32M38 58a26 26 0 0 1 52 0v24" fill="none" stroke="#f5efe4" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M28 106q18-16 36 0t36 0" fill="none" stroke="#ff5a4e" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,95 @@
+/* shared/theme.css — Chromium-native tokens and controls for popup, options and onboarding.
+   light-dark() follows the browser/system theme, so pages match Helium in both modes. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #1f1f1f);
+  --page: light-dark(#f8f9fa, #171717);
+  --surface: light-dark(#f1f3f4, #2a2a2a);
+  --text: light-dark(#1f1f1f, #e3e3e3);
+  --muted: light-dark(#5f6368, #9aa0a6);
+  --border: light-dark(#dadce0, #3c4043);
+  --hover: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.08));
+  --accent: light-dark(#0b57d0, #a8c7fa);
+  --on-accent: light-dark(#ffffff, #062e6f);
+  --ok: light-dark(#188038, #81c995);
+  --warn: light-dark(#b06000, #fdd663);
+  --err: light-dark(#d93025, #f28b82);
+  --radius: 8px;
+  accent-color: var(--accent);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font: 13px/1.45 system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--accent);
+  font: 500 13px/1 system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--hover); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn-primary { border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.btn-primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+.btn-danger { color: var(--err); }
+
+/* Text fields and selects */
+select, input[type="text"], input[type="password"] {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px system-ui, sans-serif;
+}
+select { cursor: pointer; }
+select:hover, input[type="text"]:hover, input[type="password"]:hover { border-color: var(--muted); }
+select:focus-visible, input[type="text"]:focus-visible, input[type="password"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+
+/* Toggle switch (Chromium settings style): <label class="switch"><input type=checkbox><span class="track"></span></label> */
+.switch { position: relative; display: inline-flex; flex-shrink: 0; width: 32px; height: 18px; cursor: pointer; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch .track {
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--muted);
+  border-radius: 9px;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.switch .track::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s, width 0.15s, height 0.15s, top 0.15s, left 0.15s, background-color 0.15s;
+}
+.switch input:checked + .track { background: var(--accent); border-color: var(--accent); }
+.switch input:checked + .track::after { top: 3px; left: 3px; width: 12px; height: 12px; background: var(--on-accent); transform: translateX(14px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .switch .track, .switch .track::after { transition: none; }
+}

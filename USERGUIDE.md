@@ -68,23 +68,23 @@ Traditional writing assistants transmit keystrokes and drafts to third-party ser
 
 ### 3.1 Editable Field Detection
 The content script monitors:
-- `<input type="text|search|email|url">`
+- `<input type="text|search">`
 - `<textarea>`
 - `[contenteditable]`
 
-Password, hidden, and non-text inputs are ignored. If the current hostname matches the blocklist, **no listeners are attached** (and listeners detach when the blocklist changes).
+Password, hidden, and other non-text inputs are ignored, including `email` and `url` (Chromium gives them no caret selection, so a fix can't be applied safely). Read-only and disabled fields are skipped, and so are sensitive ones: `autocomplete` card (`cc-*`), password, `one-time-code` or `webauthn` fields, and fields whose name or id looks like a password, PIN, OTP, CVV/CVC, card number, SSN or IBAN. If the current hostname matches a blocklist entry exactly or is its subdomain, **no field listeners are attached**. Adding the current host to the blocklist removes the overlay and detaches listeners; removing it or re-enabling the extension attaches them again.
 
 ### 3.2 Shadow DOM Overlays
-UI lives under `#nodaysrammar-root` with an isolated shadow root so host CSS cannot restyle badges/popovers and extension CSS cannot bleed into the page. Closing the suggestion card restores focus and caret to the active field.
+UI lives in a **closed** Shadow DOM under `#nodaysrammar-root`, so page scripts cannot query its contents and page styles cannot restyle badges or popovers. Closing the suggestion card restores focus and caret to the active field.
 
 ### 3.3 State-Preserving Text Replacement
-Inputs use `setRangeText` + synthetic `input`/`change`. Contenteditable uses `execCommand('insertText')` when possible so Undo still works.
+Inputs and textareas use `execCommand('insertText')` for replacement and restore the prior selection around the changed range. Contenteditable replacements target a DOM Range and preserve surrounding nodes. The extension dispatches `input` and `change` after a successful replacement. Undo behavior depends on browser support for `execCommand('insertText')`; the targeted Range fallback does not promise native undo history.
 
 ### 3.4 On-Device Pipeline
 After ~350 ms idle:
 1. Language detection (or your forced language).
 2. Tokenize with apostrophe-aware spans.
-3. JS forward pass over `vocab-*.json` label tables + correction maps.
+3. JS forward pass over `vocab-*.json` label tables + correction maps (identity mappings are treated as known-good words, not suggestions).
 4. Dictionary / Levenshtein suggestions for unknown tokens.
 5. Language-specific regex grammar rules.
 6. Structured suggestions returned to the overlay.
@@ -136,6 +136,14 @@ Badge shows error count; popover lists diffs with Accept / Ignore / Fix All. Aft
 
 ---
 
+### Keyboard
+| Key | What it does |
+|---|---|
+| **Alt+Shift+G** | Check the focused text field now and open its suggestions; press again to close. Change it at `chrome://extensions/shortcuts`. |
+| **Space / Enter** | With "Auto-fix on space" on, fixes the word you just typed (after the check has run). |
+| **Esc** | Close the suggestion popup and return to your text. |
+| **Tab / Shift+Tab, Enter** | Move between Fix All, Close, Ignore and Accept, and press one. |
+
 ## 6. On-Device Classifier & Dictionaries
 
 There is **no training pipeline** in the shipped product.
@@ -143,6 +151,7 @@ There is **no training pipeline** in the shipped product.
 - `models/vocab-*.json`: fixed per-token label tables and weights produced by `scripts/generate_real_models.py` with **numpy seed 42** and forced labels — **not trained**.
 - `models/dict-*.json`: frequency dictionaries for ranking spelling candidates.
 - Runtime math (JS): `Gather → Linear(32→64)+ReLU → Linear(64→5) → argmax` over classes `OK | SPELL | GRAMMAR | PREP | PUNCT`.
+- Language selection uses lightweight local heuristics rather than a trained language model. Accuracy and generalization have not been benchmarked; short or mixed-language text can be misclassified.
 
 Regenerate label tables:
 
