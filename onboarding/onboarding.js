@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   btnFinish.addEventListener('click', async () => {
     const selected = document.querySelector('input[name="default-lang"]:checked')?.value || 'auto';
     await chrome.storage.sync.set({ language: selected });
-    alert('Preferences saved! You can now start typing on any webpage with nodaysrammar.');
-    window.close();
+    document.getElementById('saved-note').textContent = 'Saved';
+    setTimeout(() => window.close(), 1200);
   });
 });

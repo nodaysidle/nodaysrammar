@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- nodaysrammar: an "n" over the red wavy underline the extension draws under mistakes -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#1d1b19"/>
+  <path d="M42 86V36M42 58a22 22 0 0 1 44 0v28" fill="none" stroke="#f5efe4" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M31 104q8.25-9 16.5 0t16.5 0 16.5 0 16.5 0" fill="none" stroke="#ff5a4e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

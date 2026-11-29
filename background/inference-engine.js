@@ -6,7 +6,7 @@
  */
 
 // High-frequency English misspellings to guarantee instant real-time catch
-const COMMON_EN_MISSPELLINGS = {
+const COMMON_EN_MISSPELLINGS = Object.assign(Object.create(null), {
   beautifull: 'beautiful',
   teh: 'the',
   recieve: 'receive',
@@ -39,7 +39,7 @@ const COMMON_EN_MISSPELLINGS = {
   cant: "can't",
   isnt: "isn't",
   arent: "aren't"
-};
+});
 
 /** Words with silent H (vowel sound) that take "an" */
 const EN_SILENT_H = /^(hour|honest|honor|honour|heir|herb)s?$/i;
@@ -53,7 +53,34 @@ function englishTakesAn(word) {
   return /^[aeiou]/i.test(w);
 }
 
-import { SpellCorrector } from './spell-corrector.js';
+import { normalizeApostrophes, SpellCorrector } from './spell-corrector.js';
+
+/**
+ * Names, acronyms and product terms (Claude, MCP, API, GitHub, iPhone) are never dictionary-guessed:
+ * ALL CAPS, inner capitals, or a Capitalized word that does not start a sentence.
+ * Explicit typo tables (teh → the) still apply to them.
+ */
+function looksLikeNameOrTerm(text, tok) {
+  const word = tok.token;
+  if (word.length > 1 && /\p{Lu}/u.test(word.slice(1))) return true;
+  if (!/^\p{Lu}/u.test(word)) return false;
+  const before = text.slice(0, tok.start).trimEnd();
+  return before.length > 0 && !/[.!?:\n"“«(]$/.test(before);
+}
+
+/**
+ * Lowercase neighbouring words for context ranking; only words joined by plain spaces count,
+ * so a full stop or comma breaks the context.
+ */
+function neighbours(text, tokens, index) {
+  const touching = (a, b) => a && b && /^[ \t]+$/.test(text.slice(a.end, b.start));
+  const prev = tokens[index - 1];
+  const next = tokens[index + 1];
+  return {
+    prev: touching(prev, tokens[index]) ? prev.lower : undefined,
+    next: touching(tokens[index], next) ? next.lower : undefined
+  };
+}
 
 export class InferenceEngine {
   constructor(modelLoader) {
@@ -67,6 +94,44 @@ export class InferenceEngine {
    * @param {'en' | 'it' | 'sl'} lang - Target language
    * @returns {Promise<Array<{ start: number, end: number, original: string, replacement: string, message: string, ruleId: string }>>}
    */
+  /**
+   * Mixed-language fields: check each sentence in its own language, so English spelling never
+   * "corrects" Slovenian or Italian words. Sentences too short to classify take a neighbour's language.
+   * Returns null when the whole text is one language (the caller then analyzes it in one pass).
+   */
+  async analyzeBySentence(text, languageDetector, fallbackLang) {
+    const segments = [...text.matchAll(/[^.!?\n]+[.!?\n]*|[.!?\n]+/g)].map((match) => {
+      const detection = languageDetector.detect(match[0], '');
+      return {
+        start: match.index,
+        end: match.index + match[0].length,
+        lang: detection.language && detection.confidence >= 0.6 ? detection.language : null
+      };
+    });
+    for (let i = 0; i < segments.length; i += 1) {
+      segments[i].lang ||= segments[i - 1]?.lang || segments.slice(i + 1).find((seg) => seg.lang)?.lang || fallbackLang;
+    }
+    const chunks = [];
+    for (const seg of segments) {
+      const last = chunks[chunks.length - 1];
+      if (last && last.lang === seg.lang) last.end = seg.end;
+      else chunks.push({ ...seg });
+    }
+    if (chunks.length < 2) return null;
+
+    const suggestions = [];
+    const charsByLang = {};
+    for (const chunk of chunks) {
+      charsByLang[chunk.lang] = (charsByLang[chunk.lang] || 0) + chunk.end - chunk.start;
+      const found = await this.analyze(text.slice(chunk.start, chunk.end), chunk.lang);
+      for (const item of found) {
+        suggestions.push({ ...item, start: item.start + chunk.start, end: item.end + chunk.start });
+      }
+    }
+    const language = Object.entries(charsByLang).sort((a, b) => b[1] - a[1])[0][0];
+    return { suggestions, language };
+  }
+
   async analyze(text, lang) {
     if (!text || text.trim().length === 0) {
       return [];
@@ -75,7 +140,8 @@ export class InferenceEngine {
     // Load on-device classifier & 35k-word dictionary in parallel
     await Promise.all([
       this.modelLoader.loadModel(lang).catch(() => {}),
-      this.spellCorrector.loadDictionary(lang).catch(() => {})
+      this.spellCorrector.loadDictionary(lang).catch(() => {}),
+      this.spellCorrector.loadContext(lang).catch(() => {})
     ]);
 
     const session = this.modelLoader.getModel(lang);
@@ -92,7 +158,7 @@ export class InferenceEngine {
     // 1. TOKEN CLASSIFIER & HIGH-FREQUENCY SPELL PASS
     if (session) {
       const tokens = session.tokenize(text);
-      for (const tok of tokens) {
+      for (const [index, tok] of tokens.entries()) {
         const pred = session.forwardToken(tok.id);
         let replacement = session.corrections ? session.corrections[tok.lower] : null;
 
@@ -101,6 +167,9 @@ export class InferenceEngine {
         }
         if (!replacement) {
           replacement = this.spellCorrector.getDirectCorrection(tok.token, lang);
+        }
+        if (replacement && normalizeApostrophes(replacement).toLowerCase() === tok.lower) {
+          replacement = null;
         }
 
         // Always honor explicit correction tables (independent of classifier label)
@@ -117,11 +186,12 @@ export class InferenceEngine {
               adjusted = replacement.toUpperCase();
             }
 
-            let message = `Possible spelling mistake. Suggested correction: '${adjusted}'`;
+            // Plain spelling needs no message: the popover already shows "original → fix".
+            let message = '';
             if (pred.classLabel === 'GRAMMAR') {
-              message = `Grammatical form issue detected. Did you mean '${adjusted}'?`;
+              message = 'Word form';
             } else if (pred.classLabel === 'PREP') {
-              message = `Incorrect preposition usage. Consider '${adjusted}'.`;
+              message = 'Preposition';
             }
 
             suggestions.push({
@@ -135,7 +205,9 @@ export class InferenceEngine {
           }
         } else {
           // Dictionary candidate generation for arbitrary unknown misspelled words
-          const dictSuggestion = this.spellCorrector.suggest(tok.token, lang);
+          const dictSuggestion = looksLikeNameOrTerm(text, tok)
+            ? null
+            : this.spellCorrector.suggest(tok.token, lang, neighbours(text, tokens, index));
           if (dictSuggestion) {
             const rangeKey = `${tok.start}-${tok.end}`;
             if (!detectedRanges.has(rangeKey)) {
@@ -145,7 +217,7 @@ export class InferenceEngine {
                 end: tok.end,
                 original: tok.token,
                 replacement: dictSuggestion,
-                message: `Possible spelling mistake. Suggested correction: '${dictSuggestion}'`,
+                message: '',
                 ruleId: 'dict_spell'
               });
             }
@@ -154,12 +226,18 @@ export class InferenceEngine {
       }
     } else {
       // Fallback regex word matching when classifier session is initializing
-      const wordRegex = /[\p{L}]+(?:['’][\p{L}]+)*/gu;
-      let wm;
-      while ((wm = wordRegex.exec(text)) !== null) {
+      const words = [...text.matchAll(/[\p{L}]+(?:['’][\p{L}]+)*/gu)].map((m) => ({
+        token: m[0],
+        lower: normalizeApostrophes(m[0]).toLowerCase(),
+        start: m.index,
+        end: m.index + m[0].length
+      }));
+      for (const [index, wordToken] of words.entries()) {
+        const wm = { 0: wordToken.token, index: wordToken.start };
         const word = wm[0];
         const wLower = word.toLowerCase();
-        let rep = (lang === 'en' ? COMMON_EN_MISSPELLINGS[wLower] : null) || this.spellCorrector.suggest(word, lang);
+        let rep = (lang === 'en' ? COMMON_EN_MISSPELLINGS[wLower] : null) ||
+          (looksLikeNameOrTerm(text, wordToken) ? null : this.spellCorrector.suggest(word, lang, neighbours(text, words, index)));
         if (rep) {
           const rangeKey = `${wm.index}-${wm.index + word.length}`;
           if (!detectedRanges.has(rangeKey)) {
@@ -169,7 +247,7 @@ export class InferenceEngine {
               end: wm.index + word.length,
               original: word,
               replacement: rep,
-              message: `Possible spelling mistake. Suggested correction: '${rep}'`,
+              message: '',
               ruleId: 'fallback_spell'
             });
           }
@@ -217,7 +295,7 @@ export class InferenceEngine {
           end: match.index + match[0].length,
           original: match[0],
           replacement: `an ${match[2]}`,
-          message: `Use 'an' before words beginning with a vowel sound.`,
+          message: `Use 'an' before a vowel sound.`,
           ruleId: 'en_article_vowel'
         });
         detectedRanges.add(rangeKey);
@@ -227,7 +305,7 @@ export class InferenceEngine {
           end: match.index + match[0].length,
           original: match[0],
           replacement: `a ${match[2]}`,
-          message: `Use 'a' before words beginning with a consonant sound.`,
+          message: `Use 'a' before a consonant sound.`,
           ruleId: 'en_article_consonant'
         });
         detectedRanges.add(rangeKey);
@@ -258,7 +336,7 @@ export class InferenceEngine {
             end: lvMatch.index + lvMatch[0].length,
             original: lvMatch[0],
             replacement: `${verb} ${adj}`,
-            message: `Use predicate adjective '${adj}' instead of adverb '${adverb}' with linking verb '${verb}'.`,
+            message: `Use '${adj}' after '${verb}'.`,
             ruleId: 'en_predicate_adjective'
           });
         }
@@ -270,62 +348,62 @@ export class InferenceEngine {
       {
         regex: /\b(their)\s+(is|are|was|were|will|would|can|could|should|might)\b/gi,
         replace: (m, p1, p2) => `there ${p2}`,
-        msg: "Did you mean 'there' instead of 'their'?",
+        msg: "Did you mean 'there'?",
         ruleId: 'en_their_there'
       },
       {
         regex: /\b(there)\s+(own|house|car|dog|cat|friend|friends|parents|mother|father|family|idea|opinion)\b/gi,
         replace: (m, p1, p2) => `their ${p2}`,
-        msg: "Did you mean 'their' (possessive) instead of 'there'?",
+        msg: "Did you mean 'their'?",
         ruleId: 'en_there_their'
       },
       {
         regex: /\b(its)\s+(a|an|the|very|not|so|just|been|going|getting|clear|nice|good|bad|important|time|only|also|mine|yours)\b/gi,
         replace: (m, p1, p2) => `it's ${p2}`,
-        msg: "Did you mean 'it's' (contraction of 'it is')?",
+        msg: "Did you mean 'it's' (it is)?",
         ruleId: 'en_its_its'
       },
       {
         regex: /\b(it's)\s+(own|name|place|way|value|purpose)\b/gi,
         replace: (m, p1, p2) => `its ${p2}`,
-        msg: "Did you mean possessive 'its' (no apostrophe)?",
+        msg: "Did you mean 'its'?",
         ruleId: 'en_its_possessive'
       },
       {
         regex: /\b(could|should|would)\s+of\b/gi,
         replace: (m, p1) => `${p1} have`,
-        msg: "Use 'have' instead of 'of' with modal verbs.",
+        msg: "Use 'have' after could, should or would.",
         ruleId: 'en_modal_of'
       },
       {
         regex: /\b(he|she|it)\s+(don't|dont)\b/gi,
         replace: (m, p1) => `${p1} doesn't`,
-        msg: "Subject-verb agreement: use 'doesn't' with third-person singular.",
+        msg: "Use 'doesn't' with he, she or it.",
         ruleId: 'en_sva_doesnt'
       },
       {
         regex: /\b(they|we|you)\s+(doesn't|doesnt)\b/gi,
         replace: (m, p1) => `${p1} don't`,
-        msg: "Subject-verb agreement: use 'don't' with plural subjects.",
+        msg: "Use 'don't' with I, you, we or they.",
         ruleId: 'en_sva_dont'
       },
       {
         regex: /\b(I|you|we|they)\s+has\b/g,
         replace: (m, p1) => `${p1} have`,
-        msg: "Subject-verb agreement: use 'have' with I/you/we/they.",
+        msg: "Use 'have' with I, you, we or they.",
         ruleId: 'en_sva_have'
       },
       {
         // Narrow: avoid auxiliaries like "should he have done"
         regex: /\b(he|she|it)\s+have\s+(a|an|the|no|some|many|much)\b/gi,
         replace: (m, p1, p2) => `${p1} has ${p2}`,
-        msg: "Subject-verb agreement: use 'has' with he/she/it.",
+        msg: "Use 'has' with he, she or it.",
         ruleId: 'en_sva_has'
       },
       {
         regex: /\b([a-zA-Z]+)\s+\1\b/gi,
         replace: (m, p1) => p1,
-        msg: "Duplicated word detected.",
+        msg: "Repeated word",
         ruleId: 'en_repeated_word'
       }
     ];
@@ -358,37 +436,37 @@ export class InferenceEngine {
       {
         regex: /\b(perche|poiche|affinche|benche)\b/gi,
         replace: (m, p1) => p1.toLowerCase() === 'perche' ? 'perché' : `${p1.slice(0, -1)}é`,
-        msg: "Le congiunzioni composte richiedono l'accento acuto finale (es. 'perché').",
+        msg: "Si scrive con l'accento acuto (perché).",
         ruleId: 'it_accent_compound'
       },
       {
         regex: /\b(e)\s+(stato|stata|stati|state|vero|bello|chiaro|possibile)\b/gi,
         replace: (m, p1, p2) => `è ${p2}`,
-        msg: "Usa la terza persona del verbo essere con accento grave ('è') invece della congiunzione 'e'.",
+        msg: "Il verbo si scrive 'è'.",
         ruleId: 'it_verb_essere'
       },
       {
         regex: /\bqual['’]è\b/gi,
         replace: () => 'qual è',
-        msg: "'Qual è' si scrive senza apostrofo (è un troncamento, non un'elisione).",
+        msg: "Si scrive 'qual è', senza apostrofo.",
         ruleId: 'it_quale'
       },
       {
         regex: /\bun\s+(amica|ora|anima|idea|emozione|illusione)\b/gi,
         replace: (m, p1) => `un'${p1}`,
-        msg: "L'articolo indeterminativo femminile 'una' si elide con apostrofo davanti a vocale ('un'').",
+        msg: "Davanti a vocale si scrive un' (con apostrofo).",
         ruleId: 'it_elision_fem'
       },
       {
         regex: /\b(un['’])(amico|uomo|albero|ufficio)\b/gi,
         replace: (m, p1, p2) => `un ${p2}`,
-        msg: "L'articolo indeterminativo maschile 'un' si usa senza apostrofo davanti a vocale.",
+        msg: "Al maschile 'un' va senza apostrofo.",
         ruleId: 'it_elision_masc'
       },
       {
         regex: /\b(d[aà] accordo)\b/gi,
         replace: () => "d'accordo",
-        msg: "La locuzione corretta si scrive con elisione: 'd'accordo'.",
+        msg: "Si scrive 'd'accordo'.",
         ruleId: 'it_daccordo'
       }
     ];
@@ -437,7 +515,7 @@ export class InferenceEngine {
           end: match.index + match[0].length,
           original: match[0],
           replacement: `${isUpper ? 'S' : 's'} ${nextWord}`,
-          message: `Predlog 's' se piše pred nezvenečimi nezvočniki (c, č, f, h, k, p, s, š, t - 'Ta suhi škafec pušča').`,
+          message: `Pred c, č, f, h, k, p, s, š, t se piše 's'.`,
           ruleId: 'sl_preposition_sz'
         });
         detectedRanges.add(rangeKey);
@@ -448,7 +526,7 @@ export class InferenceEngine {
           end: match.index + match[0].length,
           original: match[0],
           replacement: `${isUpper ? 'Z' : 'z'} ${nextWord}`,
-          message: `Predlog 'z' se piše pred vsemi ostalimi glasovi (samoglasniki in zvenečimi glasovi).`,
+          message: `Drugod se piše 'z'.`,
           ruleId: 'sl_preposition_sz'
         });
         detectedRanges.add(rangeKey);
@@ -471,7 +549,7 @@ export class InferenceEngine {
           end: match.index + match[0].length,
           original: match[0],
           replacement: `${isUpper ? 'H' : 'h'} ${nextWord}`,
-          message: `Predlog 'h' se uporablja pred besedami, ki se začnejo s črkama k ali g.`,
+          message: `Pred k in g se piše 'h'.`,
           ruleId: 'sl_preposition_kh'
         });
         detectedRanges.add(rangeKey);
@@ -482,7 +560,7 @@ export class InferenceEngine {
           end: match.index + match[0].length,
           original: match[0],
           replacement: `${isUpper ? 'K' : 'k'} ${nextWord}`,
-          message: `Predlog 'k' se uporablja pred vsemi črkami razen k in g.`,
+          message: `Drugod se piše 'k'.`,
           ruleId: 'sl_preposition_kh'
         });
         detectedRanges.add(rangeKey);
@@ -492,15 +570,17 @@ export class InferenceEngine {
     // 3. Comma before conjunctions: "ki, ko, ker, da, če"
     const conjunctionRegex = /([a-zA-ZčšžČŠŽ0-9])\s+(ki|ko|ker|da|če)\b/gu;
     while ((match = conjunctionRegex.exec(text)) !== null) {
-      const prevChar = match[1];
       const conj = match[2];
-      const rangeKey = `${match.index}-${match.index + match[0].length}`;
+      // Start after the previous word so this never overlaps a fix on that word (k kmetu → h kmetu).
+      const start = match.index + match[1].length;
+      const end = match.index + match[0].length;
+      const rangeKey = `${start}-${end}`;
       if (!detectedRanges.has(rangeKey)) {
         suggestions.push({
-          start: match.index,
-          end: match.index + match[0].length,
-          original: match[0],
-          replacement: `${prevChar}, ${conj}`,
+          start,
+          end,
+          original: text.slice(start, end),
+          replacement: `, ${conj}`,
           message: `Pred veznikom '${conj}' stoji vejica.`,
           ruleId: 'sl_comma_conjunction'
         });

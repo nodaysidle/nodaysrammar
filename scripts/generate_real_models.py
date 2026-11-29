@@ -249,6 +249,13 @@ def build_model_for_lang(lang_code, lang_data):
         E[tid] = target_logit @ pseudo_inv_W
 
     vocab_json_path = os.path.join(OUTPUT_DIR, f'vocab-{lang_code}.json')
+    correction_data = {**lang_data['spell_errors'], **lang_data['grammar_errors']}
+    correction_data = {
+        source: target
+        for source, target in correction_data.items()
+        if source.casefold() != target.casefold()
+    }
+
     vocab_data = {
         'language': lang_code,
         'version': '1.0.1',
@@ -257,7 +264,7 @@ def build_model_for_lang(lang_code, lang_data):
         'classes': ['OK', 'SPELL', 'GRAMMAR', 'PREP', 'PUNCT'],
         'vocab_size': vocab_size,
         'vocab': vocab,
-        'corrections': {**lang_data['spell_errors'], **lang_data['grammar_errors']},
+        'corrections': correction_data,
         'weights': {
             'E': E.tolist(),
             'W1': W1.tolist(),

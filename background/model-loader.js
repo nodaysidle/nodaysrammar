@@ -23,8 +23,9 @@ export class TokenModelSession {
   constructor(language, vocabData) {
     this.language = language;
     this.classes = vocabData.classes || ['OK', 'SPELL', 'GRAMMAR', 'PREP', 'PUNCT'];
-    this.vocab = vocabData.vocab || {};
-    this.corrections = vocabData.corrections || {};
+    // Null-prototype maps: a typed word like "constructor" must not resolve to Object.prototype members.
+    this.vocab = Object.assign(Object.create(null), vocabData.vocab);
+    this.corrections = Object.assign(Object.create(null), vocabData.corrections);
     this.weights = vocabData.weights || {};
 
     this.E = this.weights.E || [];   // [vocab_size, 32]

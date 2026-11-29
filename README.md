@@ -12,7 +12,7 @@
 <p align="center">
   <img alt="Chrome MV3" src="https://img.shields.io/badge/Chrome-MV3-4285F4?style=flat-square&logo=google-chrome&logoColor=white">
   <img alt="Languages" src="https://img.shields.io/badge/Languages-EN%20%7C%20IT%20%7C%20SL-0B3D91?style=flat-square">
-  <img alt="Privacy" src="https://img.shields.io/badge/Privacy-100%25%20On--Device-success?style=flat-square">
+  <img alt="Checking" src="https://img.shields.io/badge/Checking-DeepSeek%20or%20on--device-success?style=flat-square">
   <img alt="Telemetry" src="https://img.shields.io/badge/Telemetry-None-4c8c6b?style=flat-square">
   <img alt="Not on CWS" src="https://img.shields.io/badge/Chrome%20Web%20Store-not%20listed-lightgrey?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/License-MIT-green?style=flat-square">
@@ -53,22 +53,22 @@ It is **not** listed on the Chrome Web Store. Install from [GitHub Releases](htt
 
 ## Features
 
-- **100% on-device**: no analytics, no remote inference, works offline.
+- **DeepSeek when you add a key, on-device otherwise**: no analytics; works offline with the local checker.
 - **English rules** (exact): a/an (including silent-h vowel sounds such as *honest* / *hour*), linking verb + adverb, their/there, its/it's, could/should/would of, he don't / they doesn't, I has / he has agreement, repeated words — plus dictionary + label-table spelling.
 - **Italian**: accents (`perché`, `è`), elision (`un'` / `un`, `qual è`), common orthography.
 - **Slovenian**: preposition phonetics (`s`/`z`, `k`/`h`), commas before `ki`/`ko`/`ker`/`da`/`če`.
 - **Isolated Shadow DOM** overlays (badge, underlines, auto-flipping suggestion card).
-- **Safe replacement** with caret/undo preservation and synthetic `input`/`change` events.
+- **Targeted replacement** for text controls and rich text, with selection restoration where supported and synthetic `input`/`change` events.
 - **Fix All** and optional auto-fix on Space/Enter.
-- **Per-site blocklist** synced via `chrome.storage.sync`.
+- **Per-site blocklist** synced via `chrome.storage.sync`, matching an exact host and its subdomains.
 
 ---
 
 ## Privacy
 
-All grammar and spell checking runs **on-device** in the extension service worker and content script. Text is never sent to a server. Preferences — including the site blocklist, language, and toggles — sync through **Chrome Sync** (`chrome.storage.sync`) when you are signed into Chrome; they are not uploaded to nodaysidle.
+With a DeepSeek API key saved in Settings, the text of the field you type in is sent to `api.deepseek.com` for checking (password, card and one-time-code fields are never read). Without a key, or if DeepSeek fails, checking runs **on-device** and nothing is sent. The key is stored only in this browser profile (`chrome.storage.local`). Preferences — including the site blocklist, language, and toggles — sync through **Chrome Sync** (`chrome.storage.sync`) when you are signed into Chrome; they are not uploaded to nodaysidle.
 
-Manifest permissions: **`storage` only**. Content scripts match `<all_urls>` so checking works on normal websites; blocked domains disable listeners on those hosts.
+Manifest permissions: **`storage` only**. Content scripts match `<all_urls>` so checking works on normal websites; blocked domains disable listeners on those hosts and remove the overlay when the setting changes.
 
 ---
 
@@ -101,7 +101,7 @@ Then Load unpacked as above, pointing at the clone root.
 
 1. Focus any `input`, `textarea`, or `contenteditable` field.
 2. After a short debounce, squiggly hints and a corner badge appear when issues are found.
-3. Click the badge (or an underline) for replacements, or **Fix All**.
+3. Click the badge (or press **Alt+Shift+G**) for replacements, or **Fix All**.
 4. Use the toolbar popup to toggle the engine, pick a language, or open Settings for the blocklist.
 
 ---
@@ -126,6 +126,8 @@ flowchart TD
 ```
 
 Assets: `models/vocab-*.json` (fixed per-token label tables generated with seed 42 — **not trained**), `models/dict-*.json`, and plain JS in `background/`.
+
+The vocab weights are deterministic generated values with forced labels for selected known tokens, not weights learned from a training corpus. Language selection uses lightweight local heuristics. Generalization and language detection accuracy have not been benchmarked; short or mixed-language text can be misclassified.
 
 ---
 

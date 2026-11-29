@@ -1,7 +1,7 @@
 # Codemap — NODAYSIDLE nodaysrammar
 
 ## Overview
-**NODAYSIDLE nodaysrammar** is an on-device, zero-telemetry multilingual grammar and spell checking browser extension for Chromium-based browsers (Chrome, Brave, Edge, Arc) built with Manifest V3. It runs entirely locally using a small JS classifier over fixed `vocab-*.json` label tables, ~35,000-word offline frequency dictionaries, and grammar rules for English (`en`), Italian (`it`), and Slovenian (`sl`).
+**NODAYSIDLE nodaysrammar** is an on-device, zero-telemetry multilingual grammar and spell checking browser extension for Chromium-based browsers (Chrome, Brave, Edge, Arc) built with Manifest V3. It runs entirely locally using a small JS classifier over fixed `vocab-*.json` label tables, offline frequency dictionaries, and grammar rules for English (`en`), Italian (`it`), and Slovenian (`sl`). The classifier weights are deterministic generated values with forced labels, not trained weights; language detection uses lightweight heuristics and has not been accuracy-benchmarked.
 
 ---
 
@@ -24,12 +24,12 @@ nodaysrammar/
 │   ├── model-loader.js            # vocab-*.json loader & JS forward pass
 │   ├── inference-engine.js        # Classifier + dictionaries + regex rules
 │   ├── spell-corrector.js         # Dictionary + ranked Levenshtein suggestions
-│   └── language-detector.js       # n-gram language detector (EN/IT/SL)
+│   └── language-detector.js       # Heuristic language detector (EN/IT/SL)
 │
 ├── content/
-│   ├── content-script.js          # Observer, blocklist gate, Shadow DOM overlay
-│   ├── field-detector.js          # Editable field helpers (module copy)
-│   ├── overlay-manager.js         # Overlay helpers (module copy)
+│   ├── field-detector.js          # Authoritative editable text and replacement helpers
+│   ├── overlay-manager.js         # Closed Shadow DOM badge, markers, and popover
+│   ├── content-script.js          # Field observer, settings gate, and background IPC
 │   └── content.css                # Host container styles
 │
 ├── popup/ · options/ · onboarding/

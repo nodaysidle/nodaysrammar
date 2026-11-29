@@ -3,56 +3,56 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NODAYSIDLE nodaysrammar</title>
+  <meta name="color-scheme" content="light dark">
+  <title>nodaysrammar</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <div class="popup-container">
+  <main class="popup">
     <header class="header">
-      <div class="logo-area">
-        <span class="icon">✨</span>
-        <span class="title">NODAYSIDLE nodaysrammar</span>
-      </div>
-      <label class="switch" title="Toggle Extension">
-        <input type="checkbox" id="toggle-enable" checked>
-        <span class="slider round"></span>
+      <img class="logo" src="../assets/icons/icon-32.png" width="20" height="20" alt="">
+      <span class="title">nodaysrammar</span>
+      <label class="switch" title="Enable grammar checking">
+        <input type="checkbox" id="toggle-enable" role="switch" aria-label="Enable grammar checking" checked>
+        <span class="track"></span>
       </label>
     </header>
 
-    <div class="status-card" id="status-card">
-      <div class="status-indicator" id="status-dot"></div>
-      <div class="status-info">
-        <span class="status-label" id="status-text">Checking models...</span>
-        <span class="status-subtext" id="status-subtext">On-device classifier</span>
-      </div>
+    <div class="status" id="status-card" aria-live="polite">
+      <span class="dot" id="status-dot"></span>
+      <span class="status-info">
+        <span class="status-label" id="status-text">Starting…</span>
+        <span class="status-subtext" id="status-subtext"></span>
+      </span>
     </div>
 
-    <div class="control-group">
-      <label for="language-select">Target Language</label>
-      <select id="language-select">
-        <option value="auto">🌐 Auto-detect</option>
-        <option value="en">🇬🇧 English</option>
-        <option value="it">🇮🇹 Italian (Italiano)</option>
-        <option value="sl">🇸🇮 Slovenian (Slovenščina)</option>
-      </select>
-    <div class="control-group" style="flex-direction: row; justify-content: space-between; align-items: center; padding: 2px 0;">
-      <div>
-        <label for="toggle-autofix" style="text-transform: none; font-size: 13px; color: var(--text-main); font-weight: 500; cursor: pointer;">Auto-Fix on Spacebar</label>
-        <div style="font-size: 11px; color: var(--text-muted);">Instantly fix typos as you type</div>
-      </div>
-      <input type="checkbox" id="toggle-autofix" style="width: 18px; height: 18px; cursor: pointer;">
-    </div>
+    <div class="rows">
+      <label class="row" for="language-select">
+        <span class="row-text">Language</span>
+        <select id="language-select">
+          <option value="auto">Auto-detect</option>
+          <option value="en">English</option>
+          <option value="it">Italiano</option>
+          <option value="sl">Slovenščina</option>
+        </select>
+      </label>
 
-    <div class="info-badge">
-      <span class="info-icon">🔒</span>
-      <span>100% Private &amp; On-Device. Zero network calls.</span>
+      <label class="row" for="toggle-autofix">
+        <span class="row-text">
+          Auto-fix on space
+          <span class="row-sub">Fixes a misspelled word after Space</span>
+        </span>
+        <span class="switch">
+          <input type="checkbox" id="toggle-autofix" role="switch">
+          <span class="track"></span>
+        </span>
+      </label>
     </div>
 
     <footer class="footer">
-      <button id="btn-options" class="footer-btn">⚙️ Settings</button>
-      <button id="btn-reload-model" class="footer-btn secondary">🔄 Reload Engine</button>
+      <button id="btn-options" class="btn">Settings</button>
     </footer>
-  </div>
+  </main>
 
   <script src="popup.js" type="module"></script>
 </body>

@@ -52,19 +52,19 @@ jobs:
           # Runtime files (verified by tracing manifest + fetch/import):
           # - manifest.json, LICENSE
           # - background/*.js (service-worker imports model-loader, inference-engine,
-          #   spell-corrector, language-detector; loads models/vocab-*.json + dict-*.json)
+          #   spell-corrector, language-detector; loads models/vocab-*.json + dict-*.json + context-*.json)
           # - content/* (manifest content_scripts)
-          # - popup/*, options/*, onboarding/*
+          # - popup/*, options/*, onboarding/*, shared/* (domain matcher, loaded by manifest)
           # - assets/icons/icon-{16,32,48,128}.png (manifest icons)
           # - models/*.json (vocab + dictionaries; no .onnx, no README)
           cp manifest.json LICENSE "$DEST/"
-          cp -R background content popup options onboarding "$DEST/"
+          cp -R background content popup options onboarding shared "$DEST/"
           mkdir -p "$DEST/assets/icons"
           cp assets/icons/icon-16.png assets/icons/icon-32.png \
              assets/icons/icon-48.png assets/icons/icon-128.png \
              "$DEST/assets/icons/"
           mkdir -p "$DEST/models"
-          cp models/vocab-*.json models/dict-*.json "$DEST/models/"
+          cp models/vocab-*.json models/dict-*.json models/context-*.json "$DEST/models/"
 
           # Guaranteed exclusions (docs/, media demos, tests, scripts, screenshots, md, package*)
           rm -f "$DEST/assets/icons/generate-icons.js"

@@ -1,12 +1,12 @@
 /**
- * test-live.js
- * Launches Chromium (Brave Origin) with nodaysrammar extension loaded.
- * Serves test-page.html on http://127.0.0.1:8765 so content scripts inject naturally.
+ * Live Chromium coverage for closed-root UI interaction, text replacement,
+ * and blocklist lifecycle behavior.
  */
 
+import assert from 'node:assert/strict';
 import http from 'node:http';
-import path from 'node:path';
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveBrowserPath } from './browser-path.js';
 import { launchWithExtension, waitForExtensionWorker } from './launch-extension.js';
@@ -14,441 +14,152 @@ import { launchWithExtension, waitForExtensionWorker } from './launch-extension.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const EXT_PATH = path.resolve(__dirname, '..');
 const BROWSER_BIN = resolveBrowserPath();
-const SCREENSHOT_DIR = path.join(__dirname, '..', 'screenshots');
-fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-
-async function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-// 1. Start local HTTP server
-const server = http.createServer((req, res) => {
-  const filePath = path.join(__dirname, 'test-page.html');
-  const content = fs.readFileSync(filePath, 'utf8');
+const fixture = fs.readFileSync(path.join(__dirname, 'test-page.html'), 'utf8');
+const server = http.createServer((_req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html' });
-  res.end(content);
+  res.end(fixture);
 });
 
-await new Promise((resolve) => server.listen(8765, '127.0.0.1', resolve));
-console.log('Test HTTP server listening on http://127.0.0.1:8765');
+async function wait(ms) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
 
-async function runLiveTest() {
-  console.log('--- STARTING LIVE CHROMIUM EXTENSION TEST ---');
-  console.log('Extension path:', EXT_PATH);
-  console.log('Browser binary:', BROWSER_BIN);
+async function clickBadge(page, selector) {
+  const point = await page.$eval(selector, (field) => {
+    const rect = field.getBoundingClientRect();
+    return { x: Math.max(5, rect.right - 20), y: Math.max(5, rect.bottom - 14) };
+  });
+  // The root is closed, so wait until the badge is what sits at that point (first check after the
+  // worker starts also loads the dictionaries, so a fixed delay is too tight).
+  await page.waitForFunction(
+    ({ x, y }) => document.elementFromPoint(x, y)?.id === 'nodaysrammar-root',
+    { timeout: 10000 },
+    point
+  );
+  await page.mouse.click(point.x, point.y);
+}
 
-  const browser = await launchWithExtension(EXT_PATH, {
+let browser;
+
+try {
+  const port = await new Promise((resolve, reject) => {
+    const onError = (error) => reject(error);
+    server.once('error', onError);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', onError);
+      resolve(server.address().port);
+    });
+  });
+  browser = await launchWithExtension(EXT_PATH, {
     executablePath: BROWSER_BIN,
     headless: false
   });
+  const { extId } = await waitForExtensionWorker(browser);
+  const optionsPage = await browser.newPage();
+  await optionsPage.goto(`chrome-extension://${extId}/options/options.html`, { waitUntil: 'domcontentloaded' });
+  await optionsPage.evaluate(async () => {
+    await chrome.storage.sync.set({ enabled: true, language: 'en', autoFix: false, blockedDomains: [] });
+  });
 
-  try {
-    // 1. Wait for background service worker to initialize
-    console.log('Waiting for background service worker target...');
-    const { extId } = await waitForExtensionWorker(browser);
-    console.log(`[PASS] Background Service Worker active! Extension ID: ${extId}`);
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#nodaysrammar-root');
+  const closedRoot = await page.$eval('#nodaysrammar-root', (host) => host.shadowRoot === null);
+  assert.equal(closedRoot, true, 'overlay host exposes no open shadow root');
+  console.log('[PASS] Overlay is encapsulated in a closed Shadow DOM');
 
-    // Wait a brief moment for all 3 models to prewarm
-    await sleep(800);
+  const textarea = await page.$('#test-textarea');
+  await textarea.click();
+  await textarea.type('This is a apple.');
+  await wait(900);
+  await clickBadge(page, '#test-textarea');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('#test-textarea').value === 'This is an apple.');
+  console.log('[PASS] Closed-root suggestion can be accepted through normal pointer and keyboard input');
 
-    // 2. Open Options Page and test Model Statuses
-    console.log('\n--- TESTING OPTIONS PAGE ---');
-    const optionsPage = await browser.newPage();
-    await optionsPage.goto(`chrome-extension://${extId}/options/options.html`, { waitUntil: 'networkidle0' });
-    await sleep(500);
+  // The word still being typed is not flagged; it shows once the caret leaves it.
+  const badgeAt = () => page.$eval('#test-textarea', (field) => {
+    const rect = field.getBoundingClientRect();
+    return document.elementFromPoint(rect.right - 20, rect.bottom - 14)?.id === 'nodaysrammar-root';
+  });
+  await page.$eval('#test-textarea', (field) => { field.value = ''; field.focus(); });
+  await page.keyboard.type('I recieve');
+  await wait(1500);
+  assert.equal(await badgeAt(), false, 'no badge while the misspelled word is still being typed');
+  await page.keyboard.type(' ');
+  await page.waitForFunction(() => {
+    const rect = document.querySelector('#test-textarea').getBoundingClientRect();
+    return document.elementFromPoint(rect.right - 20, rect.bottom - 14)?.id === 'nodaysrammar-root';
+  }, { timeout: 10000 });
+  console.log('[PASS] Word being typed is held back until the caret leaves it');
 
-    const modelStatuses = await optionsPage.evaluate(() => {
-      return {
-        en: document.getElementById('model-status-en')?.textContent,
-        it: document.getElementById('model-status-it')?.textContent,
-        sl: document.getElementById('model-status-sl')?.textContent
-      };
-    });
-    console.log('Options Page Model Statuses:', modelStatuses);
-    await optionsPage.screenshot({ path: path.join(SCREENSHOT_DIR, '01-options-page.png') });
-    console.log('Saved screenshot: screenshots/01-options-page.png');
+  await page.evaluate(() => {
+    const editor = document.querySelector('#test-contenteditable');
+    editor.innerHTML = '<span id="rich-before">Keep this. </span><strong id="rich-error">teh</strong><em id="rich-after"> after text.</em>';
+    window.richBeforeNode = document.querySelector('#rich-before');
+    window.richErrorNode = document.querySelector('#rich-error');
+    window.richAfterNode = document.querySelector('#rich-after');
+    window.replacementEvents = { input: 0, change: 0 };
+    editor.addEventListener('input', () => { window.replacementEvents.input += 1; });
+    editor.addEventListener('change', () => { window.replacementEvents.change += 1; });
+  });
+  const richEditor = await page.$('#test-contenteditable');
+  await richEditor.click();
+  // Focus alone never checks and page-script input is ignored: really type (and undo) at the end,
+  // then count only the replacement's events.
+  await page.keyboard.down('Control');
+  await page.keyboard.press('End');
+  await page.keyboard.up('Control');
+  await page.keyboard.type('x');
+  await page.keyboard.press('Backspace');
+  await page.evaluate(() => { window.replacementEvents = { input: 0, change: 0 }; });
+  await wait(900);
+  await clickBadge(page, '#test-contenteditable');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('#rich-error')?.textContent === 'the');
+  const richResult = await page.evaluate(() => ({
+    beforePreserved: window.richBeforeNode.isConnected && window.richBeforeNode.textContent === 'Keep this. ',
+    afterPreserved: window.richAfterNode.isConnected && window.richAfterNode.textContent === ' after text.',
+    sameErrorNode: window.richErrorNode === document.querySelector('#rich-error'),
+    events: window.replacementEvents
+  }));
+  assert.equal(richResult.beforePreserved, true, 'content before the replaced range remains intact');
+  assert.equal(richResult.afterPreserved, true, 'content after the replaced range remains intact');
+  assert.equal(richResult.sameErrorNode, true, 'targeted replacement retains the surrounding rich-text node');
+  assert.ok(richResult.events.input > 0, 'contenteditable replacement dispatches input');
+  assert.ok(richResult.events.change > 0, 'contenteditable replacement dispatches change');
+  console.log('[PASS] Contenteditable correction replaces only its target and dispatches compatibility events');
 
-    // 3. Test Content Script on Live Web Page
-    console.log('\n--- TESTING LIVE EDITABLE FIELD INJECTION & GRAMMAR CHECK ---');
-    const testPage = await browser.newPage();
-    await testPage.goto('http://127.0.0.1:8765/', { waitUntil: 'networkidle0' });
-    await sleep(600);
+  await optionsPage.evaluate(async () => {
+    await chrome.storage.sync.set({ blockedDomains: ['127.0.0.1'] });
+  });
+  await page.waitForFunction(() => !document.querySelector('#nodaysrammar-root'));
+  await page.$eval('#test-textarea', (field) => { field.value = ''; field.focus(); });
+  await page.keyboard.type('teh ');
+  await wait(500);
+  assert.equal(await page.$('#nodaysrammar-root'), null, 'blocked host does not recreate the overlay after input');
+  console.log('[PASS] Adding the current host to the blocklist removes the overlay and keeps it absent');
 
-    // Verify content script root was attached
-    const hasScriptInjected = await testPage.evaluate(() => {
-      return !!document.getElementById('nodaysrammar-root');
-    });
-    console.log('Content script root attached to page:', hasScriptInjected);
+  await optionsPage.evaluate(async () => {
+    await chrome.storage.sync.set({ blockedDomains: [] });
+  });
+  await page.waitForSelector('#nodaysrammar-root');
+  await optionsPage.evaluate(async () => {
+    await chrome.storage.sync.set({ enabled: false });
+  });
+  await page.waitForFunction(() => !document.querySelector('#nodaysrammar-root'));
+  await optionsPage.evaluate(async () => {
+    await chrome.storage.sync.set({ enabled: true });
+  });
+  await page.waitForSelector('#nodaysrammar-root');
+  console.log('[PASS] Removing the block and toggling enablement cleanly recreate the overlay');
 
-    // Focus textarea
-    const textarea = await testPage.$('#test-textarea');
-    await textarea.click();
-
-    // Type test sentence with intentional errors in English
-    console.log('Typing English text with mistakes: "This is a apple and teh boy dont know."');
-    await textarea.type('This is a apple and teh boy dont know.', { delay: 20 });
-
-    // Wait for 350ms debounce + inference response
-    console.log('Waiting for debounced inference...');
-    await sleep(900);
-
-    // Check if Shadow DOM overlay was created and error badge rendered
-    const overlayInfo = await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      if (!host || !host.shadowRoot) return { exists: false };
-
-      const badge = host.shadowRoot.querySelector('.badge');
-      return {
-        exists: true,
-        hasErrors: badge ? badge.classList.contains('has-errors') : false,
-        badgeText: badge ? badge.textContent.trim() : null,
-        badgeTitle: badge ? badge.getAttribute('title') : null
-      };
-    });
-    console.log('Shadow DOM Overlay State:', overlayInfo);
-
-    await testPage.screenshot({ path: path.join(SCREENSHOT_DIR, '02-live-badge-detected.png') });
-    console.log('Saved screenshot: screenshots/02-live-badge-detected.png');
-
-    // Click the badge to open the suggestion popover
-    console.log('\n--- CLICKING BADGE TO OPEN POPOVER ---');
-    await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const badge = host.shadowRoot.querySelector('.badge');
-      if (badge) badge.click();
-    });
-    await sleep(400);
-
-    const popoverInfo = await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const popover = host.shadowRoot.querySelector('.popover');
-      if (!popover) return { open: false };
-
-      const items = Array.from(popover.querySelectorAll('.suggestion-item')).map((el) => {
-        return {
-          msg: el.querySelector('.suggestion-msg')?.textContent,
-          diff: el.querySelector('.suggestion-diff')?.textContent
-        };
-      });
-
-      return {
-        open: true,
-        title: popover.querySelector('.popover-title')?.textContent,
-        count: items.length,
-        items
-      };
-    });
-    console.log('Popover Cards Details:', popoverInfo);
-
-    await testPage.screenshot({ path: path.join(SCREENSHOT_DIR, '03-live-popover-open.png') });
-    console.log('Saved screenshot: screenshots/03-live-popover-open.png');
-
-    // Accept the first suggestion ("a apple" -> "an apple")
-    console.log('\n--- CLICKING "ACCEPT" ON FIRST SUGGESTION ---');
-    await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const firstAcceptBtn = host.shadowRoot.querySelector('.btn-accept');
-      if (firstAcceptBtn) firstAcceptBtn.click();
-    });
-    await sleep(400);
-
-    const updatedText = await testPage.evaluate(() => {
-      return document.getElementById('test-textarea').value;
-    });
-    console.log('Textarea value after accepting suggestion:');
-    console.log(`"${updatedText}"`);
-
-    await testPage.screenshot({ path: path.join(SCREENSHOT_DIR, '04-live-text-replaced.png') });
-    console.log('Saved screenshot: screenshots/04-live-text-replaced.png');
-
-    // 4. Test Slovenian language grammar rule live
-    console.log('\n--- TESTING SLOVENIAN PREPOSITION RULE ---');
-    // Clear and focus textarea
-    await testPage.evaluate(() => {
-      const ta = document.getElementById('test-textarea');
-      ta.value = '';
-    });
-    // Set language to 'sl' in extension storage using options page
-    await optionsPage.bringToFront();
-    await optionsPage.evaluate(() => {
-      const sel = document.getElementById('opt-language');
-      sel.value = 'sl';
-      sel.dispatchEvent(new Event('change'));
-      document.getElementById('btn-save').click();
-    });
-    await sleep(400);
-
-    // Switch back to test page
-    await testPage.bringToFront();
-    await textarea.click();
-
-    // Type Slovenian sentence with preposition mistake: "Včeraj sem šel z prijateljem k kmetu."
-    console.log('Typing Slovenian text: "Včeraj sem šel z prijateljem k kmetu."');
-    await textarea.type('Včeraj sem šel z prijateljem k kmetu.', { delay: 20 });
-    await sleep(900);
-
-    // Click badge to check Slovenian suggestions
-    await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const badge = host.shadowRoot.querySelector('.badge');
-      if (badge) badge.click();
-    });
-    await sleep(400);
-
-    const slPopover = await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const popover = host.shadowRoot.querySelector('.popover');
-      if (!popover) return null;
-      return Array.from(popover.querySelectorAll('.suggestion-item')).map((el) => {
-        return {
-          msg: el.querySelector('.suggestion-msg')?.textContent,
-          diff: el.querySelector('.suggestion-diff')?.textContent
-        };
-      });
-    });
-    console.log('Slovenian Suggestions:', slPopover);
-
-    await testPage.screenshot({ path: path.join(SCREENSHOT_DIR, '05-slovenian-rules-live.png') });
-    console.log('Saved screenshot: screenshots/05-slovenian-rules-live.png');
-
-    // Accept Slovenian preposition correction
-    console.log('\n--- CLICKING "ACCEPT" ON SLOVENIAN SUGGESTION ---');
-    await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const firstAcceptBtn = host.shadowRoot.querySelector('.btn-accept');
-      if (firstAcceptBtn) firstAcceptBtn.click();
-    });
-    await sleep(400);
-
-    const updatedSlText = await testPage.evaluate(() => {
-      return document.getElementById('test-textarea').value;
-    });
-    console.log('Textarea value after accepting Slovenian suggestion:');
-    console.log(`"${updatedSlText}"`);
-
-    await testPage.screenshot({ path: path.join(SCREENSHOT_DIR, '06-slovenian-text-replaced.png') });
-    console.log('Saved screenshot: screenshots/06-slovenian-text-replaced.png');
-
-    // 4. Test Bottom-Docked Input Bar (like Telegram Web in user screenshot)
-    console.log('\n--- TESTING BOTTOM-DOCKED CHAT INPUT (AUTO-FLIP ABOVE) ---');
-    // Switch language back to English
-    await optionsPage.bringToFront();
-    await optionsPage.evaluate(() => {
-      const sel = document.getElementById('opt-language');
-      sel.value = 'en';
-      sel.dispatchEvent(new Event('change'));
-      document.getElementById('btn-save').click();
-    });
-    await sleep(400);
-
-    await testPage.bringToFront();
-    const bottomInput = await testPage.$('#bottom-chat-input');
-    await bottomInput.click();
-    console.log('Typing into bottom input bar: "Hello how are you doing? Teh day is beautifull"');
-    await bottomInput.type('Hello how are you doing? Teh day is beautifull', { delay: 20 });
-    await sleep(900);
-
-    // Click badge in bottom chat input
-    await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const badge = host.shadowRoot.querySelector('.badge');
-      if (badge) badge.click();
-    });
-    await sleep(400);
-
-    const flipMetrics = await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const popover = host.shadowRoot.querySelector('.popover');
-      const input = document.getElementById('bottom-chat-input');
-      if (!popover || !input) return null;
-      const popRect = popover.getBoundingClientRect();
-      const inRect = input.getBoundingClientRect();
-      return {
-        popoverTop: popRect.top,
-        popoverBottom: popRect.bottom,
-        inputTop: inRect.top,
-        inputBottom: inRect.bottom,
-        windowHeight: window.innerHeight,
-        isAboveInput: popRect.bottom <= inRect.top + 2,
-        isInsideViewport: popRect.top >= 0 && popRect.bottom <= window.innerHeight
-      };
-    });
-
-    console.log('Bottom Input Popover Metrics:', flipMetrics);
-    if (!flipMetrics?.isAboveInput) {
-      throw new Error(`Popover did not flip above bottom input! ${JSON.stringify(flipMetrics)}`);
-    }
-    if (!flipMetrics?.isInsideViewport) {
-      throw new Error(`Popover is outside viewport! ${JSON.stringify(flipMetrics)}`);
-    }
-    console.log('[PASS] Popover correctly flipped ABOVE the bottom chat bar and is 100% inside viewport!');
-
-    await testPage.screenshot({ path: path.join(SCREENSHOT_DIR, '07-bottom-input-popover-flipped-up.png') });
-    console.log('Saved screenshot: screenshots/07-bottom-input-popover-flipped-up.png');
-
-    // Click "Fix All" in the flipped popover
-    console.log('Clicking "Fix All" button...');
-    await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const fixAllBtn = host.shadowRoot.querySelector('.btn-fix-all');
-      if (fixAllBtn) fixAllBtn.click();
-    });
-    await sleep(400);
-
-    const fixedBottomText = await testPage.evaluate(() => {
-      return document.getElementById('bottom-chat-input').value;
-    });
-    console.log('Bottom chat input after "Fix All":', `"${fixedBottomText}"`);
-
-    await testPage.screenshot({ path: path.join(SCREENSHOT_DIR, '08-bottom-input-fixed.png') });
-    console.log('Saved screenshot: screenshots/08-bottom-input-fixed.png');
-
-    // 5. Test Zero-Errors Badge Click (Opens language & status popover)
-    console.log('\n--- TESTING ZERO-ERRORS BADGE CLICK ---');
-    await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const badge = host.shadowRoot.querySelector('.badge');
-      if (badge) badge.click();
-    });
-    await sleep(400);
-
-    const zeroPopover = await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const popover = host.shadowRoot.querySelector('.popover');
-      if (!popover) return null;
-      return {
-        title: popover.querySelector('.popover-title')?.textContent,
-        hasSelect: !!popover.querySelector('.popover-lang-select'),
-        text: popover.textContent
-      };
-    });
-    console.log('Zero-Errors Status Card:', zeroPopover);
-    await testPage.screenshot({ path: path.join(SCREENSHOT_DIR, '09-zero-errors-status-card.png') });
-    console.log('Saved screenshot: screenshots/09-zero-errors-status-card.png');
-
-    // 6. Test Cross-Lingual Fallback: Set setting to 'sl', but type English sentence with 'teh'
-    console.log('\n--- TESTING CROSS-LINGUAL SAFETY (SL selected, EN typed) ---');
-    await optionsPage.bringToFront();
-    await optionsPage.evaluate(() => {
-      const sel = document.getElementById('opt-language');
-      sel.value = 'sl';
-      sel.dispatchEvent(new Event('change'));
-      document.getElementById('btn-save').click();
-    });
-    await sleep(400);
-
-    await testPage.bringToFront();
-    await testPage.evaluate(() => {
-      const input = document.getElementById('bottom-chat-input');
-      input.value = '';
-    });
-    await bottomInput.click();
-    console.log('Typing user sentence: "Hello how are you doing? Today teh day is beautifully."');
-    await bottomInput.type('Hello how are you doing? Today teh day is beautifully.', { delay: 15 });
-    await sleep(900);
-
-    const crossLingualState = await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const badge = host?.shadowRoot?.querySelector('.badge');
-      return {
-        badgeText: badge?.innerText,
-        hasErrors: badge?.classList.contains('has-errors')
-      };
-    });
-    console.log('Cross-Lingual Fallback Result:', crossLingualState);
-    if (!crossLingualState.hasErrors) {
-      throw new Error(`Cross-lingual fallback failed to flag English typo while SL was active!`);
-    }
-    console.log('[PASS] Cross-lingual fallback caught English typo even when language was set to Slovenian!');
-
-    await testPage.screenshot({ path: path.join(SCREENSHOT_DIR, '10-cross-lingual-catch.png') });
-    console.log('Saved screenshot: screenshots/10-cross-lingual-catch.png');
-
-    // 7. Test 35,000-Word Dictionary & Multi-Word Spellcheck in Auto Mode
-    console.log('\n--- TESTING 35K DICTIONARY & MULTI-WORD SPELLCHECK (AUTO MODE) ---');
-    await optionsPage.bringToFront();
-    await optionsPage.evaluate(() => {
-      const sel = document.getElementById('opt-language');
-      sel.value = 'auto';
-      sel.dispatchEvent(new Event('change'));
-      document.getElementById('btn-save').click();
-    });
-    await sleep(400);
-
-    await testPage.bringToFront();
-    await testPage.evaluate(() => {
-      const input = document.getElementById('bottom-chat-input');
-      input.value = '';
-    });
-    await bottomInput.click();
-    const fullSentence = 'Hello how are you doing? Today the day is beautifully. I surelly hope tomorrrow will be beter';
-    console.log('Typing full user sentence:', fullSentence);
-    await bottomInput.type(fullSentence, { delay: 10 });
-    await sleep(900);
-
-    const multiErrorState = await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const badge = host?.shadowRoot?.querySelector('.badge');
-      return {
-        badgeText: badge?.innerText,
-        hasErrors: badge?.classList.contains('has-errors')
-      };
-    });
-    console.log('Multi-Error State:', multiErrorState);
-
-    // Open popover to inspect all suggestions
-    await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const badge = host.shadowRoot.querySelector('.badge');
-      if (badge) badge.click();
-    });
-    await sleep(400);
-
-    const multiSuggestions = await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const popover = host.shadowRoot.querySelector('.popover');
-      if (!popover) return null;
-      return Array.from(popover.querySelectorAll('.suggestion-item')).map((el) => {
-        return {
-          diff: el.querySelector('.suggestion-diff')?.textContent?.trim().replace(/\s+/g, ' '),
-          msg: el.querySelector('.suggestion-msg')?.textContent
-        };
-      });
-    });
-    console.log('Multi-Error Popover Suggestions:', multiSuggestions);
-    await testPage.screenshot({ path: path.join(SCREENSHOT_DIR, '11-35k-dictionary-multi-errors.png') });
-    console.log('Saved screenshot: screenshots/11-35k-dictionary-multi-errors.png');
-
-    // Click "Fix All" and verify corrected text
-    console.log('Clicking "Fix All"...');
-    await testPage.evaluate(() => {
-      const host = document.getElementById('nodaysrammar-root');
-      const fixAllBtn = host.shadowRoot.querySelector('.btn-fix-all');
-      if (fixAllBtn) fixAllBtn.click();
-    });
-    await sleep(400);
-
-    const fullyCorrectedText = await testPage.evaluate(() => {
-      return document.getElementById('bottom-chat-input').value;
-    });
-    console.log('Fully Corrected Sentence:\n', `"${fullyCorrectedText}"`);
-    await testPage.screenshot({ path: path.join(SCREENSHOT_DIR, '12-fully-corrected-sentence.png') });
-    console.log('Saved screenshot: screenshots/12-fully-corrected-sentence.png');
-
-    console.log('\n=========================================');
-    console.log('ALL LIVE EXTENSION TESTS PASSED PERFECTLY!');
-    console.log('=========================================');
-
-  } finally {
-    await browser.close();
-    server.close();
-  }
+  console.log('LIVE CONTENT TESTS PASSED');
+} catch (error) {
+  console.error('LIVE CONTENT TESTS FAILED:', error?.message || error);
+  process.exitCode = 1;
+} finally {
+  if (browser) await browser.close();
+  if (server.listening) await new Promise((resolve) => server.close(resolve));
 }
-
-runLiveTest().then(() => {
-  process.exit(0);
-}).catch((err) => {
-  console.error('LIVE TEST FAILED:', err);
-  server.close();
-  process.exit(1);
-});

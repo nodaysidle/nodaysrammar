@@ -3,94 +3,68 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Welcome to NODAYSIDLE nodaysrammar</title>
+  <meta name="color-scheme" content="light dark">
+  <title>Welcome to nodaysrammar</title>
   <link rel="stylesheet" href="onboarding.css">
 </head>
 <body>
   <div class="container">
     <header class="header">
-      <div class="logo-badge">✨</div>
-      <h1>Welcome to NODAYSIDLE nodaysrammar</h1>
-      <p class="subtitle">Real-time, private, on-device multilingual grammar assistance.</p>
+      <img class="logo" src="../assets/icons/icon-128.png" width="56" height="56" alt="">
+      <h1>Welcome to nodaysrammar</h1>
+      <p class="subtitle">Grammar and spelling for English, Italian and Slovenian, checked on your device.</p>
+      <p class="subtitle">Add a DeepSeek API key in Settings for the best results.</p>
     </header>
 
     <section class="card">
-      <h2>1. Total Privacy, Zero Cloud Calls</h2>
-      <p>
-        Unlike cloud-based writing assistants, <strong>NODAYSIDLE nodaysrammar</strong> processes 100% of your text locally
-        inside your browser. Your keystrokes, emails, and documents never leave your machine.
-      </p>
-      <div class="features-grid">
-        <div class="feature-item">
-          <div class="feature-icon">🛡️</div>
-          <div>
-            <strong>Permission Hygiene</strong>
-            <p>Only the <code>storage</code> permission is requested (for preferences and the blocklist via Chrome Sync).</p>
-          </div>
-        </div>
-        <div class="feature-item">
-          <div class="feature-icon">⚡</div>
-          <div>
-            <strong>On-device JS classifier</strong>
-            <p>Label tables, dictionaries, and grammar rules run offline in your browser process.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>2. Choose Your Primary Language</h2>
-      <p>Select your default language or leave on Auto-detect.</p>
+      <h2>Language</h2>
       <div class="language-options">
         <label class="lang-card">
           <input type="radio" name="default-lang" value="auto" checked>
           <div class="lang-content">
-            <span class="flag">🌐</span>
             <strong>Auto-detect</strong>
-            <span>Detects English, Italian, or Slovenian automatically</span>
           </div>
         </label>
         <label class="lang-card">
           <input type="radio" name="default-lang" value="en">
           <div class="lang-content">
-            <span class="flag">🇬🇧</span>
             <strong>English</strong>
-            <span>Native grammar, agreement &amp; spelling</span>
           </div>
         </label>
         <label class="lang-card">
           <input type="radio" name="default-lang" value="it">
           <div class="lang-content">
-            <span class="flag">🇮🇹</span>
-            <strong>Italian</strong>
-            <span>Accents, concordance &amp; elision rules</span>
+            <strong>Italiano</strong>
           </div>
         </label>
         <label class="lang-card">
           <input type="radio" name="default-lang" value="sl">
           <div class="lang-content">
-            <span class="flag">🇸🇮</span>
-            <strong>Slovenian</strong>
-            <span>S/Z &amp; K/H rules, commas, diacritics</span>
+            <strong>Slovenščina</strong>
           </div>
         </label>
       </div>
     </section>
 
     <section class="card">
-      <h2>3. Interactive Playground</h2>
-      <p>Test out nodaysrammar right here! Try editing the text below:</p>
+      <h2>Try it</h2>
       <div class="playground-wrapper">
-        <textarea id="demo-textarea" rows="4">This is a apple and he dont have no idea what their is doing. Včeraj sem šel z prijateljem k kmetu ker je lepo vreme.</textarea>
+        <textarea id="demo-textarea" rows="4" aria-label="Try the checker">This is a apple and he dont have no idea what their is doing. Včeraj sem šel z prijateljem k kmetu ker je lepo vreme.</textarea>
       </div>
-      <p class="hint">Watch the badge appear in the bottom-right corner of the box. Click it to review and accept corrections in place!</p>
+      <p class="hint">A badge appears in the bottom-right corner of the box and mistakes get a red wavy underline. Click the badge, or press Alt+Shift+G, to review and accept fixes.</p>
     </section>
 
     <div class="actions">
-      <button id="btn-save-finish" class="btn btn-primary">Save &amp; Get Started →</button>
+      <span class="saved" id="saved-note" role="status" aria-live="polite"></span>
+      <button id="btn-save-finish" class="btn btn-primary">Done</button>
     </div>
   </div>
 
+  <!-- Content scripts don't inject into extension pages; load the checker so the playground works. -->
+  <script src="../shared/domain-matcher.js"></script>
+  <script src="../content/field-detector.js"></script>
+  <script src="../content/overlay-manager.js"></script>
+  <script src="../content/content-script.js"></script>
   <script src="onboarding.js" type="module"></script>
 </body>
 </html>

@@ -12,7 +12,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const statusText = document.getElementById('status-text');
   const statusSubtext = document.getElementById('status-subtext');
   const btnOptions = document.getElementById('btn-options');
-  const btnReload = document.getElementById('btn-reload-model');
 
   // 1. Load initial user preferences
   const settings = await chrome.storage.sync.get(['enabled', 'language', 'autoFix']);
@@ -25,34 +24,45 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const res = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
       if (!res || !res.success) {
-        setStatusUI('error', 'Service unavailable', 'Background worker unresponsive');
+        setStatusUI('error', 'Not running', 'Reload the extension');
         return;
       }
 
       if (!res.enabled) {
-        setStatusUI('error', 'Disabled', 'Toggle switch above to enable');
+        setStatusUI('', 'Paused', 'Turn on the switch above to check text');
         return;
       }
 
-      const activeLang = res.selectedLanguage === 'auto' ? 'en' : res.selectedLanguage;
-      const langStatus = res.modelStatus ? res.modelStatus[activeLang] : 'ready';
+      if (res.cloud) {
+        if (res.cloud.error) setStatusUI('error', 'DeepSeek failed, using local', res.cloud.error);
+        else setStatusUI('ready', 'Ready', 'DeepSeek · ' + res.cloud.model);
+        return;
+      }
+
+      const auto = res.selectedLanguage === 'auto';
+      const langs = auto ? ['en', 'it', 'sl'] : [res.selectedLanguage];
+      const states = langs.map((lang) => res.modelStatus?.[lang]);
+      // Auto-detect uses all three models, so report the worst of them.
+      const failed = langs.find((lang, i) => states[i] === 'error');
+      const activeLang = failed || langs[0];
+      const langStatus = failed ? 'error' : states.includes('loading') ? 'loading' : states[0] || 'ready';
 
       if (langStatus === 'ready') {
-        setStatusUI('ready', 'Engine Ready', `Active language: ${activeLang.toUpperCase()}`);
+        setStatusUI('ready', 'Ready', res.selectedLanguage === 'auto' ? 'Auto-detecting EN, IT, SL' : `Checking ${activeLang.toUpperCase()}`);
       } else if (langStatus === 'loading') {
-        setStatusUI('loading', 'Loading Model...', 'Initializing on-device classifier');
+        setStatusUI('loading', 'Loading', '');
       } else if (langStatus === 'error') {
-        setStatusUI('error', 'Error Loading Model', res.errors?.[activeLang] || 'Check options');
+        setStatusUI('error', `Couldn't load ${activeLang.toUpperCase()}`, 'Try again from Settings');
       } else {
-        setStatusUI('ready', 'Engine Ready', 'Local classifier + dictionary pipeline');
+        setStatusUI('ready', 'Ready', '');
       }
     } catch (err) {
-      setStatusUI('error', 'Disconnected', 'Extension background inactive');
+      setStatusUI('error', 'Not running', 'Reload the extension');
     }
   }
 
   function setStatusUI(type, text, subtext) {
-    statusDot.className = `status-indicator ${type}`;
+    statusDot.className = type ? `dot ${type}` : 'dot';
     statusText.textContent = text;
     statusSubtext.textContent = subtext;
   }
@@ -77,7 +87,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   langSelect.addEventListener('change', async () => {
     const lang = langSelect.value;
     await chrome.storage.sync.set({ language: lang });
-    setStatusUI('loading', 'Switching Language...', `Loading ${lang.toUpperCase()}`);
+    setStatusUI('loading', 'Loading', '');
     if (lang !== 'auto') {
       await chrome.runtime.sendMessage({
         type: 'WARM_MODEL',
@@ -87,18 +97,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       await chrome.runtime.sendMessage({ type: 'WARM_ALL_MODELS' });
     }
     await refreshStatus();
-  });
-
-  // 5. Reload engine button
-  btnReload.addEventListener('click', async () => {
-    btnReload.disabled = true;
-    setStatusUI('loading', 'Reloading...', 'Purging cache and reloading models');
-    try {
-      await chrome.runtime.sendMessage({ type: 'RELOAD_MODELS' });
-      await refreshStatus();
-    } finally {
-      btnReload.disabled = false;
-    }
   });
 
   // 6. Options page
