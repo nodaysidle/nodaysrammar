@@ -17,9 +17,7 @@ Welcome to **NODAYSIDLE nodaysrammar**, a multilingual grammar and spelling assi
 
 ## 1. Core Philosophy & Privacy
 
-Traditional writing assistants transmit keystrokes and drafts to third-party servers.
-
-**NODAYSIDLE nodaysrammar** works differently:
+Many writing assistants send everything you type to their own servers and keep an account for you. **NODAYSIDLE nodaysrammar** has no server and no account; this is what it does with your text:
 
 - **DeepSeek with your key**: when you save a DeepSeek API key in Settings, the sentences you are checking are sent to `api.deepseek.com` (only new or changed sentences after the first check). Password, card and one-time-code fields are never read, so they are never sent.
 - **Local fallback**: when no key is saved, or DeepSeek fails or times out, language detection, dictionary lookup, JS classification, and grammar rules run inside your browser; disconnecting the network does not stop checking.
@@ -180,4 +178,4 @@ Add the domain under **Per-Site Permissions & Blocklist** and save. Listeners de
 
 ---
 
-*NODAYSIDLE nodaysrammar — Manifest V3, on-device JS classifier, dictionaries, and grammar rules.*
+*NODAYSIDLE nodaysrammar — Manifest V3: DeepSeek with your own API key, local checker as fallback, zero telemetry.*
