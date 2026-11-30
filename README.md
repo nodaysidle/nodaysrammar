@@ -76,8 +76,8 @@ Manifest permissions: **`storage`**, plus host access to `https://api.deepseek.c
 
 ### Download from Releases (recommended)
 
-1. Download [`NODAYSIDLE-nodaysrammar-1.1.0-chrome.zip`](https://github.com/nodaysidle/nodaysrammar/releases/download/v1.1.0/NODAYSIDLE-nodaysrammar-1.1.0-chrome.zip) and its [`.sha256`](https://github.com/nodaysidle/nodaysrammar/releases/download/v1.1.0/NODAYSIDLE-nodaysrammar-1.1.0-chrome.zip.sha256) file (SHA-256 `31847c4937e81291cba8386cd92935aff3361bf28d8246a6d60bc9be5a570f1c`), or any version from [Releases](https://github.com/nodaysidle/nodaysrammar/releases).
-2. Verify the archive: `shasum -a 256 -c NODAYSIDLE-nodaysrammar-1.1.0-chrome.zip.sha256`
+1. Download [`NODAYSIDLE-nodaysrammar-1.1.1-chrome.zip`](https://github.com/nodaysidle/nodaysrammar/releases/download/v1.1.1/NODAYSIDLE-nodaysrammar-1.1.1-chrome.zip) and its [`.sha256`](https://github.com/nodaysidle/nodaysrammar/releases/download/v1.1.1/NODAYSIDLE-nodaysrammar-1.1.1-chrome.zip.sha256) file (SHA-256 `3e96ac16ee25f99e9ff62087418411af1e840d0bb4b9f00f790754049a1ffed2`), or any version from [Releases](https://github.com/nodaysidle/nodaysrammar/releases).
+2. Verify the archive: `shasum -a 256 -c NODAYSIDLE-nodaysrammar-1.1.1-chrome.zip.sha256`
 3. Unzip the archive.
 4. Open `chrome://extensions` (or the equivalent page in Brave / Edge / Arc).
 5. Enable **Developer mode**.
