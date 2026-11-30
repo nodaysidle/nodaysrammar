@@ -1,6 +1,6 @@
 # NODAYSIDLE nodaysrammar — User & Technical Guide
 
-Welcome to **NODAYSIDLE nodaysrammar**, an on-device, privacy-preserving multilingual grammar and spelling assistant for Chromium browsers (Chrome Manifest V3). Checking uses a small JS classifier, ~35,000-word offline dictionaries, and grammar rules — not a cloud model and not an ONNX/WASM runtime.
+Welcome to **NODAYSIDLE nodaysrammar**, a zero-telemetry multilingual grammar and spelling assistant for Chromium browsers (Chrome Manifest V3). By default, checking runs on your device with a small JS classifier, ~35,000-word offline dictionaries, and grammar rules (no ONNX/WASM runtime). If you save your own DeepSeek API key in Settings, the text you are checking is sent to DeepSeek for better results.
 
 ---
 
@@ -21,10 +21,11 @@ Traditional writing assistants transmit keystrokes and drafts to third-party ser
 
 **NODAYSIDLE nodaysrammar** works differently:
 
-- **100% local processing**: language detection, dictionary lookup, JS classification, and grammar rules all run inside your browser.
-- **Nothing is sent to nodaysidle or any grammar API**. Disconnect the network and checking still works.
+- **Local by default**: without a DeepSeek API key, language detection, dictionary lookup, JS classification, and grammar rules all run inside your browser, and disconnecting the network does not stop checking.
+- **DeepSeek only with your key**: when you save a DeepSeek API key in Settings, the sentences you are checking are sent to `api.deepseek.com` (only new or changed sentences after the first check). If DeepSeek fails or times out, the local checker runs instead. Password, card and one-time-code fields are never read, so they are never sent.
+- **No telemetry**: nothing is sent to nodaysidle, and there are no analytics.
 - **Settings sync**: preferences — including the site blocklist, language, enable toggle, and auto-fix — are stored in `chrome.storage.sync` and sync through **Chrome Sync** when you are signed into Chrome. That sync is browser infrastructure, not an nodaysidle backend.
-- **Minimal permissions**: only `storage`. Content scripts are registered for `<all_urls>` so normal websites can be checked; the blocklist disables listeners on matching hosts.
+- **Minimal permissions**: `storage`, plus host access to `https://api.deepseek.com/*` for the DeepSeek checker. Content scripts are registered for `<all_urls>` so normal websites can be checked; the blocklist disables listeners on matching hosts.
 
 ```
 ┌────────────────────────────────────────────────────────┐
