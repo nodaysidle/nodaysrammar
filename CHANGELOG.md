@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1
+
+- Descriptions now say what is sent: the manifest name drops "On-Device", and the manifest description, `package.json`, README, user guide and welcome page state that text is checked by DeepSeek with your own API key (sent to `api.deepseek.com`), with the local checker as the fallback when no key is saved or DeepSeek fails. No behaviour or permission change.
+
+## 1.1.0
+
+- DeepSeek checking with a local fallback, Chromium-native UI, no unasked pop-ups. See the [v1.1.0 release](https://github.com/nodaysidle/nodaysrammar/releases/tag/v1.1.0).
+
 ## 1.0.1
 
 - Remove unused ONNX/WASM runtime (`lib/`, `*.onnx`); inference is plain JS over `models/vocab-*.json` plus dictionaries and regex rules.

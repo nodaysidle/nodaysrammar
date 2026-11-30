@@ -1,7 +1,7 @@
 # Codemap — NODAYSIDLE nodaysrammar
 
 ## Overview
-**NODAYSIDLE nodaysrammar** is an on-device, zero-telemetry multilingual grammar and spell checking browser extension for Chromium-based browsers (Chrome, Brave, Edge, Arc) built with Manifest V3. It runs entirely locally using a small JS classifier over fixed `vocab-*.json` label tables, offline frequency dictionaries, and grammar rules for English (`en`), Italian (`it`), and Slovenian (`sl`). The classifier weights are deterministic generated values with forced labels, not trained weights; language detection uses lightweight heuristics and has not been accuracy-benchmarked.
+**NODAYSIDLE nodaysrammar** is a multilingual grammar and spell checking browser extension for Chromium-based browsers (Chrome, Brave, Edge, Arc) built with Manifest V3, with zero telemetry. It checks text with DeepSeek when the user saves a DeepSeek API key (`background/cloud-checker.js`). The fallback, when no key is saved or DeepSeek fails, is a local checker using a small JS classifier over fixed `vocab-*.json` label tables, offline frequency dictionaries, and grammar rules for English (`en`), Italian (`it`), and Slovenian (`sl`). The classifier weights are deterministic generated values with forced labels, not trained weights; language detection uses lightweight heuristics and has not been accuracy-benchmarked.
 
 ---
 

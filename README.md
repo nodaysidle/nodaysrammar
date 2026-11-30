@@ -5,8 +5,8 @@
 <h1 align="center">NODAYSIDLE nodaysrammar</h1>
 
 <p align="center">
-  <strong>On-device, zero-telemetry multilingual grammar and spell checker for Chromium.</strong><br>
-  A small JS classifier, ~35,000-word offline dictionaries, and grammar rules — your keystrokes never leave the browser.
+  <strong>Multilingual grammar and spell checker for Chromium: DeepSeek with your own API key, local checker as fallback, zero telemetry.</strong><br>
+  With your key saved, the text you are checking is sent to DeepSeek. Without a key, or when DeepSeek fails, a small JS classifier, ~35,000-word offline dictionaries, and grammar rules check it in the browser.
 </p>
 
 <p align="center">
@@ -68,7 +68,7 @@ It is **not** listed on the Chrome Web Store. Install from [GitHub Releases](htt
 
 With a DeepSeek API key saved in Settings, the text of the field you type in is sent to `api.deepseek.com` for checking (password, card and one-time-code fields are never read). Without a key, or if DeepSeek fails, checking runs **on-device** and nothing is sent. The key is stored only in this browser profile (`chrome.storage.local`). Preferences — including the site blocklist, language, and toggles — sync through **Chrome Sync** (`chrome.storage.sync`) when you are signed into Chrome; they are not uploaded to nodaysidle.
 
-Manifest permissions: **`storage` only**. Content scripts match `<all_urls>` so checking works on normal websites; blocked domains disable listeners on those hosts and remove the overlay when the setting changes.
+Manifest permissions: **`storage`**, plus host access to `https://api.deepseek.com/*` for the DeepSeek checker. Content scripts match `<all_urls>` so checking works on normal websites; blocked domains disable listeners on those hosts and remove the overlay when the setting changes.
 
 ---
 
@@ -136,12 +136,12 @@ The vocab weights are deterministic generated values with forced labels for sele
 ```bash
 npm install
 npm run test:regressions   # unit / REEL regressions (no browser)
-npm test                   # live Puppeteer suite (set NODAYSRAMMAR_BROWSER if needed)
+npm test                   # live Puppeteer suite (finds Chrome, Chromium or Helium)
 npm run test:autofix
 python3 scripts/generate_real_models.py   # regenerate vocab-*.json label tables
 ```
 
-Browser binary resolution: `NODAYSRAMMAR_BROWSER`, then `CHROME_PATH` / `CHROMIUM_PATH`, then common Chrome/Chromium paths (defaulting away from a hard-coded Brave Origin path).
+Browser binary resolution: `NODAYSRAMMAR_BROWSER`, then `CHROME_PATH` / `CHROMIUM_PATH`, then common Chrome/Chromium paths, then Helium (`/usr/bin/helium-browser`), with Brave only as the last fallback.
 
 See [`USERGUIDE.md`](USERGUIDE.md), [`codemap.md`](codemap.md), [`AGENTS.md`](AGENTS.md), and [`CHANGELOG.md`](CHANGELOG.md).
 

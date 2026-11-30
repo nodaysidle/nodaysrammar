@@ -1,6 +1,6 @@
 /**
  * Resolve a Chromium-based browser binary for Puppeteer tests.
- * Prefer NODAYSRAMMAR_BROWSER / CHROME_PATH / CHROMIUM_PATH, then common paths.
+ * Prefer NODAYSRAMMAR_BROWSER / CHROME_PATH / CHROMIUM_PATH, then common paths (Helium before Brave).
  */
 import fs from 'node:fs';
 
@@ -12,6 +12,8 @@ const CANDIDATES = [
   '/usr/bin/google-chrome',
   '/usr/bin/chromium-browser',
   '/usr/bin/chromium',
+  '/usr/bin/helium-browser',
+  '/usr/bin/helium',
   '/usr/bin/brave-origin',
   '/usr/bin/brave-browser'
 ].filter(Boolean);
