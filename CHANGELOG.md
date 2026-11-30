@@ -2,7 +2,7 @@
 
 ## 1.1.1
 
-- Descriptions now say what is sent: the manifest name drops "On-Device", and the manifest description, `package.json`, README, user guide and welcome page state that with a saved DeepSeek API key the text you check is sent to `api.deepseek.com`; without a key, checking is local. No behaviour or permission change.
+- Descriptions now say what is sent: the manifest name drops "On-Device", and the manifest description, `package.json`, README, user guide and welcome page state that text is checked by DeepSeek with your own API key (sent to `api.deepseek.com`), with the local checker as the fallback when no key is saved or DeepSeek fails. No behaviour or permission change.
 
 ## 1.1.0
 

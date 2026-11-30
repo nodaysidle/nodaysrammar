@@ -4,9 +4,9 @@ Grammar and spell checker for Chromium browsers (Manifest V3): English, Italian 
 
 ## What changed
 
-- **The descriptions now tell you what is sent.** If you save a DeepSeek API key in Settings, the text you are checking is sent to DeepSeek (`api.deepseek.com`) for better results. Without a key, checking stays on your device. v1.1.0 already worked this way, but its extension description still said "private, on-device".
+- **The descriptions now tell you what is sent.** nodaysrammar checks your text with DeepSeek using your own API key, saved in Settings: the text you are checking is sent to `api.deepseek.com`. The built-in local checker is the fallback, used when no key is saved or DeepSeek fails. Zero telemetry. v1.1.0 already worked this way, but its extension description still said "private, on-device".
 - The extension's name drops "On-Device": it is now **NODAYSIDLE nodaysrammar - Multilingual Grammar Checker**.
-- The welcome page says that adding a key sends your text to DeepSeek.
+- The welcome page says your text is checked by DeepSeek with your key, and that the local checker runs without one.
 - No other changes: same checking, same settings, same permissions (`storage`, plus host access to `https://api.deepseek.com/*`). No telemetry.
 
 ## Install

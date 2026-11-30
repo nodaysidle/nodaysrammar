@@ -2,7 +2,7 @@
   "name": "nodaysrammar",
   "version": "1.1.1",
   "type": "module",
-  "description": "NODAYSIDLE nodaysrammar — multilingual grammar checker Chrome extension: on-device by default, DeepSeek with your own API key",
+  "description": "NODAYSIDLE nodaysrammar — multilingual grammar checker Chrome extension: DeepSeek with your own API key, local checker as fallback",
   "author": "nodaysidle",
   "license": "MIT",
   "repository": {

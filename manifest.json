@@ -3,7 +3,7 @@
   "name": "NODAYSIDLE nodaysrammar - Multilingual Grammar Checker",
   "version": "1.1.1",
   "minimum_chrome_version": "123",
-  "description": "Grammar and spell checker for English, Italian, Slovenian. Checks on-device; with your DeepSeek key, text is sent to DeepSeek.",
+  "description": "Grammar and spell checker for English, Italian, Slovenian. Uses DeepSeek with your API key; a local checker is the fallback.",
   "permissions": [
     "storage"
   ],

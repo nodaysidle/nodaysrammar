@@ -5,8 +5,8 @@
 <h1 align="center">NODAYSIDLE nodaysrammar</h1>
 
 <p align="center">
-  <strong>Zero-telemetry multilingual grammar and spell checker for Chromium: on-device by default, DeepSeek with your own API key.</strong><br>
-  Without a key, a small JS classifier, ~35,000-word offline dictionaries, and grammar rules check your text in the browser. With a key, the text you are checking is sent to DeepSeek.
+  <strong>Multilingual grammar and spell checker for Chromium: DeepSeek with your own API key, local checker as fallback, zero telemetry.</strong><br>
+  With your key saved, the text you are checking is sent to DeepSeek. Without a key, or when DeepSeek fails, a small JS classifier, ~35,000-word offline dictionaries, and grammar rules check it in the browser.
 </p>
 
 <p align="center">
@@ -136,12 +136,12 @@ The vocab weights are deterministic generated values with forced labels for sele
 ```bash
 npm install
 npm run test:regressions   # unit / REEL regressions (no browser)
-npm test                   # live Puppeteer suite (set NODAYSRAMMAR_BROWSER if needed)
+npm test                   # live Puppeteer suite (finds Chrome, Chromium or Helium)
 npm run test:autofix
 python3 scripts/generate_real_models.py   # regenerate vocab-*.json label tables
 ```
 
-Browser binary resolution: `NODAYSRAMMAR_BROWSER`, then `CHROME_PATH` / `CHROMIUM_PATH`, then common Chrome/Chromium paths (defaulting away from a hard-coded Brave Origin path).
+Browser binary resolution: `NODAYSRAMMAR_BROWSER`, then `CHROME_PATH` / `CHROMIUM_PATH`, then common Chrome/Chromium paths, then Helium (`/usr/bin/helium-browser`), with Brave only as the last fallback.
 
 See [`USERGUIDE.md`](USERGUIDE.md), [`codemap.md`](codemap.md), [`AGENTS.md`](AGENTS.md), and [`CHANGELOG.md`](CHANGELOG.md).
 

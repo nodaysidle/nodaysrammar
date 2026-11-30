@@ -1,6 +1,6 @@
 # NODAYSIDLE nodaysrammar — User & Technical Guide
 
-Welcome to **NODAYSIDLE nodaysrammar**, a zero-telemetry multilingual grammar and spelling assistant for Chromium browsers (Chrome Manifest V3). By default, checking runs on your device with a small JS classifier, ~35,000-word offline dictionaries, and grammar rules (no ONNX/WASM runtime). If you save your own DeepSeek API key in Settings, the text you are checking is sent to DeepSeek for better results.
+Welcome to **NODAYSIDLE nodaysrammar**, a multilingual grammar and spelling assistant for Chromium browsers (Chrome Manifest V3). It checks your text with DeepSeek using your own API key, saved in Settings; the text you are checking is then sent to DeepSeek. When no key is saved, or DeepSeek fails, the built-in local checker takes over: a small JS classifier, ~35,000-word offline dictionaries, and grammar rules (no ONNX/WASM runtime). Zero telemetry.
 
 ---
 
@@ -21,8 +21,8 @@ Traditional writing assistants transmit keystrokes and drafts to third-party ser
 
 **NODAYSIDLE nodaysrammar** works differently:
 
-- **Local by default**: without a DeepSeek API key, language detection, dictionary lookup, JS classification, and grammar rules all run inside your browser, and disconnecting the network does not stop checking.
-- **DeepSeek only with your key**: when you save a DeepSeek API key in Settings, the sentences you are checking are sent to `api.deepseek.com` (only new or changed sentences after the first check). If DeepSeek fails or times out, the local checker runs instead. Password, card and one-time-code fields are never read, so they are never sent.
+- **DeepSeek with your key**: when you save a DeepSeek API key in Settings, the sentences you are checking are sent to `api.deepseek.com` (only new or changed sentences after the first check). Password, card and one-time-code fields are never read, so they are never sent.
+- **Local fallback**: when no key is saved, or DeepSeek fails or times out, language detection, dictionary lookup, JS classification, and grammar rules run inside your browser; disconnecting the network does not stop checking.
 - **No telemetry**: nothing is sent to nodaysidle, and there are no analytics.
 - **Settings sync**: preferences — including the site blocklist, language, enable toggle, and auto-fix — are stored in `chrome.storage.sync` and sync through **Chrome Sync** when you are signed into Chrome. That sync is browser infrastructure, not an nodaysidle backend.
 - **Minimal permissions**: `storage`, plus host access to `https://api.deepseek.com/*` for the DeepSeek checker. Content scripts are registered for `<all_urls>` so normal websites can be checked; the blocklist disables listeners on matching hosts.
